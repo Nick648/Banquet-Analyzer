@@ -53,67 +53,39 @@ def get_total_sum_event(df: pandas.DataFrame) -> int:
     return final_sum
 
 
-def get_all_dishes(df: pandas.DataFrame, b_type: str) -> dict:
+def get_all_dishes(df: pandas.DataFrame, b_type: str, date_val: pandas.Timestamp) -> list[dict]:
     """Возвращаем словарь всех блюд банкета"""
+    dishes = []
     for idx, row in df.iterrows():
         # Берем значение из столбца с граммовками
         unit_cell = str(row[2]).strip().lower().replace('.', '')
-        if b_type == "Корпоратив":
-
-        elif b_type == "Банкет":
-            unit_cell = str(row[2]).strip().lower().replace('.', '')
 
         # Если в ячейке есть "гр", "шт" или "мл" (и это не пустая строка)
         if any(unit in unit_cell for unit in ['гр', 'шт', 'мл']):
-            name = row[0]  # Название блюда (столбец 0)
-            grams = row[1]  # Грамовка (столбец 1)
-            unit_measure = unit_cell  # Единица измерения (столбец 2) unit of measurement
-            qty = row[3]  # Количество (столбец 3, как на скрине)
-            print(name, grams, unit_measure, qty)
+            name = str(row.iloc[0]).strip()  # Название блюда (столбец 0)
+            grams = str(row.iloc[1]).strip()  # Грамовка (столбец 1)
+            unit_measure = unit_cell  # Единица измерения (столбец 2)
+            qty = row.iloc[3]  # Количество (столбец 3) row.iloc[3]
+            if b_type == "Корпоратив":
+                qty = row.iloc[3]  # Количество (столбец 3) если корпоратив
+            elif b_type == "Банкет":
+                qty = row.iloc[4]  # Количество (столбец 4) если банкет
+
             # Проверяем, что название есть и это не пустая строка
-            if pd.notna(name) and str(name).strip():
-                all_data.append({
-                    'Блюдо': str(name).strip(),
-                    'Граммовка': grams,
-                    'Ед. измерения': unit_measure,
-                    'Количество': qty,
-                    'Файл': file
-                })
+            if name and name != 'nan' and pd.notna(name) and str(name).strip():
+                if str(qty).strip().lower() not in ['', 'nan', 'none']:
+                    department = "Кухня"
+                    if unit_cell == "мл":
+                        department = "Бар"
 
-    dishes = []
-    # Ищем строку с заголовком "Холодные закуски" или "Меню"
-    start_idx = 0
-    for idx, row in df.iterrows():
-        if "Холодные закуски" in str(row.values) or "Кол-во" in str(row.values):
-            start_idx = idx + 1  # Данные начинаются со следующей строки
-            break
-
-    # Проходим по строкам начиная с найденной
-    for idx in range(start_idx, len(df)):
-        row = df.iloc[idx]
-
-        # Колонка C (индекс 2) содержит единицы измерения (гр, мл, шт)
-        unit_cell = str(row.iloc[2]).strip().lower()
-
-        if any(u in unit_cell for u in ['гр', 'мл', 'шт']):
-            name = str(row.iloc[0]).strip()  # Колонка A
-            weight = str(row.iloc[1]).strip()  # Колонка B (граммовка)
-            qty = row.iloc[3]  # Колонка D (Кол-во)
-
-            # Проверка на пустое название и нормальное количество
-            if name and name != 'nan' and pd.notna(qty):
-                # Определяем, куда отнести: Бар или Кухня.
-                # По умолчанию Кухня. Если в названии есть слова "напиток", "вино", "сок" и т.д. - Бар.
-                department = "Кухня"
-                if any(word in name.lower() for word in ['напиток', 'вино', 'сок', 'вода', 'кофе', 'чай', 'алкоголь']):
-                    department = "Бар"
-
-                dishes.append({
-                    'Отдел': department,
-                    'Блюдо': name,
-                    'Граммовка': weight,
-                    'Количество': qty
-                })
+                    dishes.append({
+                        'Отдел': department,
+                        'Блюдо': name,
+                        'Граммовка': f"{grams} {unit_measure}",
+                        'Количество': qty,
+                        'Дата': date_val
+                    })
+    return dishes
 
 
 def extract_data_from_file(file_path: str):
@@ -139,10 +111,8 @@ def extract_data_from_file(file_path: str):
     # --- 4. ИЗВЛЕКАЕМ СУММУ ---
     final_sum = get_total_sum_event(df)
 
-    print(f"{b_type=}; {date_val=}; {guests=}; {final_sum=}")
-    input('1 step:')
     # --- 5. ИЗВЛЕКАЕМ БЛЮДА ---
-
+    dishes = get_all_dishes(df, b_type, date_val)
 
     return {
         'Дата': date_val,
@@ -164,21 +134,20 @@ def process_all_files(file_paths: list[str]):
             failed_files.append(file)
             continue
 
-        # Собираем шапку
+        # 1. Сохраняем шапку (для листа "Общее")
         general_data.append({
             'Дата': data['Дата'],
             'Тип': data['Тип'],
             'Гости': data['Гости'],
             'Сумма': data['Сумма']
         })
+        print(f"{general_data=}")
 
-        # Собираем блюда, привязывая их к дате
-        for dish in data['Блюда']:
-            dish['Дата'] = data['Дата']
-            all_dishes_data.append(dish)
+        # 2. Сохраняем блюда
+        all_dishes_data.extend(data['Блюда'])
 
-    print('All done!')  # TODO: Delete
-    # ... дальше код создания pivot_table (Листы 1, 2, 3), который я написал в прошлом ответе ...
+    print(all_dishes_data)
+    # ... дальше код создания pivot_table (Листы 1, 2, 3),  ...
 
 
 def save_report(df: pd.DataFrame, save_path: str):
@@ -189,4 +158,5 @@ def save_report(df: pd.DataFrame, save_path: str):
 if __name__ == '__main__':
     file = 'files/27.12.2026 Татьяна 11 чел.xlsx'
     # file = 'files/13.12.2026 Для К.А..xlsx'
-    extract_data_from_file(file)
+    a = extract_data_from_file(file)
+    print(a)
