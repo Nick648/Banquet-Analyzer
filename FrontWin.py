@@ -92,7 +92,7 @@ class App(ctk.CTk):
         except Exception as e:
             self.after(0, self._on_processing_error, str(e))
 
-    def _on_processing_done(self, result_df):
+    def _on_processing_done(self, result):
         """Вызывается, когда фоновая задача успешно завершена."""
         self.progressbar.stop()
         self.progressbar.pack_forget()
@@ -100,22 +100,31 @@ class App(ctk.CTk):
         self.btn_process.configure(state="normal")
         self.btn_select.configure(state="normal")
 
-        if result_df is None:
+        if result is None:
             self.label_status.configure(text="Не удалось прочитать данные.", text_color="#e74c3c")
             messagebox.showwarning("Ошибка", "Данные не найдены.")
             return
 
-        if result_df.empty:
-            self.label_status.configure(text="Не удалось прочитать данные из файлов.", text_color="#e74c3c")
-            messagebox.showwarning("Ошибка", "Данные не найдены или файлы повреждены.")
-            return
+        # Достаем данные и статистику
+        self.report_df = result['data']  # Сохраняем только таблицы для дальнейшего экспорта
+        stats = result['stats']
 
-        self.report_df = result_df
-        self.label_status.configure(text="Обработка завершена успешно!", text_color="#2ecc71")
+        # Формируем текст статуса
+        success_msg = f"Успешно обработано: {stats['success']} из {stats['total']} файлов."
+        self.label_status.configure(text=success_msg, text_color="#2ecc71")
 
         # Показываем кнопку сохранения
         self.btn_save.pack(pady=10)
-        messagebox.showinfo("Успех", "Данные успешно обработаны!\nТеперь вы можете сохранить отчет.")
+
+        # Проверяем, были ли ошибки при чтении
+        if stats['failed']:
+            failed_text = "\n".join(stats['failed'])
+            messagebox.showwarning(
+                "Внимание",
+                f"{success_msg}\n\nНе удалось прочитать следующие файлы:\n{failed_text}\n\n(Они были пропущены)"
+            )
+        else:
+            messagebox.showinfo("Успех", f"{success_msg}\nВсе данные успешно обработаны!")
 
     def _on_processing_error(self, error_msg):
         """Вызывается при ошибке."""

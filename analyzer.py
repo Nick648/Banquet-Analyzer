@@ -1,6 +1,10 @@
 import pandas as pd
 import re
 from pathlib import Path
+from openpyxl.styles import Font, Alignment, Border, Side
+from openpyxl.utils import get_column_letter
+
+weekdays_ru = {0: 'ПН', 1: 'ВТ', 2: 'СР', 3: 'ЧТ', 4: 'ПТ', 5: 'СБ', 6: 'ВС'}
 
 
 def get_date_event(df: pd.DataFrame):
@@ -26,7 +30,7 @@ def get_date_event(df: pd.DataFrame):
     else:
         try:
             date_val = pd.to_datetime(date_val, dayfirst=True)  # dayfirst=True для формата ДД.ММ.ГГГГ
-        except:
+        except Exception as _:
             return pd.NaT
 
     return date_val
@@ -36,9 +40,8 @@ def get_count_guests(df: pd.DataFrame) -> int:
     """Изымаем кол-во гостей"""
     for idx, row in df.iterrows():
         if "кол-во гостей" in str(row.values).strip().lower():
-            col_idx = [i for i, val in enumerate(row) if "кол-во гостей" in str(val).strip().lower()][0]
-            raw_val = str(row.iloc[col_idx + 1])
-            match = re.search(r'\d+', raw_val) # Безопасно вытаскиваем только цифры
+            row_str = " ".join([str(x) for x in row.values])
+            match = re.search(r'\d+', row_str)
             if match:
                 return int(match.group())
     return 0
@@ -128,16 +131,17 @@ def extract_data_from_file(file_path: str):
     }
 
 
-def process_all_files(file_paths: list[str]) -> dict:
+def process_all_files(file_paths: list[str]):
     """Возвращает словарь с тремя готовыми DataFrames."""
     general_data = []
     all_dishes_data = []
     failed_files = []
+    total_files = len(file_paths)
 
-    for file in file_paths:
-        data = extract_data_from_file(file)
+    for file_path in file_paths:
+        data = extract_data_from_file(file_path)
         if data is None:
-            failed_files.append(file)
+            failed_files.append(file_path)
             continue
 
         # 1. Сохраняем шапку (для листа "Общее")
@@ -164,13 +168,19 @@ def process_all_files(file_paths: list[str]) -> dict:
     ).reset_index()
 
     # Транспонируем и делаем красивые колонки
-    summary['Дата_стр'] = summary['Дата'].dt.strftime('%d.%m.%Y')
+    summary['Дата_стр'] = summary['Дата'].apply(
+        lambda x: f"{x.strftime('%d.%m.%Y')}\n({weekdays_ru[x.weekday()]})"
+    )
     summary_pivot = summary.drop(columns=['Дата']).set_index('Дата_стр').T
     summary_pivot['Всего'] = summary_pivot.sum(axis=1)
     summary_pivot.index = ['Кол-во банкетов', 'Кол-во корпоративов', 'Кол-во гостей', 'Сумма']
-
+    if summary_pivot.loc['Кол-во банкетов'].sum() == 0:
+        summary_pivot = summary_pivot.drop(index='Кол-во банкетов')
+    if summary_pivot.loc['Кол-во корпоративов'].sum() == 0:
+        summary_pivot = summary_pivot.drop(index='Кол-во корпоративов')
     # --- ЛИСТ 2 и 3: КУХНЯ И БАР ---
     df_dishes = pd.DataFrame(all_dishes_data)
+    df_dishes['Дата'] = pd.to_datetime(df_dishes['Дата'])
 
     # Создаем словарь для результата
     result_dict = {'general': summary_pivot}
@@ -189,18 +199,29 @@ def process_all_files(file_paths: list[str]) -> dict:
                 aggfunc='sum',
                 fill_value=0
             )
-            pivot.columns = [d.strftime('%d.%m.%Y') for d in pivot.columns]
+            pivot.columns = [
+                f"{d.strftime('%d.%m.%Y')}\n({weekdays_ru[d.weekday()]})"
+                for d in pivot.columns
+            ]
             pivot['Всего'] = pivot.sum(axis=1)
             result_dict[key] = pivot.reset_index()
         else:
             result_dict[key] = pd.DataFrame()
 
-    return result_dict
+    return {
+        'data': result_dict,  # Сами таблицы для сохранения
+        'stats': {
+            'total': total_files,
+            'success': total_files - len(failed_files),
+            'failed': [Path(f).name for f in failed_files]  # Сохраняем только имена файлов для красоты
+        }
+    }
 
 
 def save_report(report_dict: dict, save_path: str):
-    """Сохраняет три листа в один Excel-файл."""
+    """Сохраняет три листа в один Excel-файл с автоформатированием."""
     with pd.ExcelWriter(save_path, engine='openpyxl') as writer:
+        # 1. Записываем данные
         if not report_dict.get('general').empty:
             report_dict['general'].to_excel(writer, sheet_name='Общее')
         if not report_dict.get('kitchen').empty:
@@ -208,9 +229,56 @@ def save_report(report_dict: dict, save_path: str):
         if not report_dict.get('bar').empty:
             report_dict['bar'].to_excel(writer, sheet_name='Бар', index=False)
 
+        workbook = writer.book
+
+        # Создаем стиль границ (тонкие сплошные линии)
+        thin_border = Border(
+            left=Side(style='thin'), right=Side(style='thin'),
+            top=Side(style='thin'), bottom=Side(style='thin')
+        )
+
+        # 2. Форматируем каждый лист
+        for sheet_name in workbook.sheetnames:
+            worksheet = workbook[sheet_name]
+
+            # --- Автоподбор ширины колонок ---
+            for column in worksheet.columns:
+                max_length = 0
+                column_letter = get_column_letter(column[0].column)
+                for cell in column:
+                    try:
+                        # Учитываем только текст, чтобы не делать колонки слишком широкими из-за чисел
+                        if len(str(cell.value)) > max_length:
+                            max_length = len(str(cell.value))
+                    except Exception as _:
+                        pass
+                # Ограничиваем максимальную ширину 40 символами (чтобы блюда не растягивали экран)
+                adjusted_width = min(max_length + 2, 40)
+                worksheet.column_dimensions[column_letter].width = adjusted_width
+
+            # --- Применяем границы и выравнивание ко всем ячейкам ---
+            for row in worksheet.iter_rows():
+                for cell in row:
+                    cell.border = thin_border
+                    # Выравниваем по центру и включаем перенос текста
+                    cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+
+                    # Делаем заголовки жирными
+                    if cell.row == 1:
+                        cell.font = Font(bold=True)
+
+            # --- Специфичные настройки для разных листов ---
+            if sheet_name == 'Общее':
+                # Названия показателей (Кол-во банкетов и т.д.) выравниваем по левому краю
+                for row in range(2, worksheet.max_row + 1):
+                    worksheet[f'A{row}'].alignment = Alignment(horizontal='left', vertical='center', wrap_text=True)
+                    worksheet[f'A{row}'].font = Font(bold=True)
+
+            elif sheet_name in ['Кухня', 'Бар']:
+                # Задаем высоту строк для блюд, чтобы они влезали в две строки
+                for row_idx in range(2, worksheet.max_row + 1):
+                    worksheet.row_dimensions[row_idx].height = 35
+
 
 if __name__ == '__main__':
-    file = 'files/27.12.2026 Татьяна 11 чел.xlsx'
-    # file = 'files/13.12.2026 Для К.А..xlsx'
-    a = extract_data_from_file(file)
-    print(a)
+    pass
