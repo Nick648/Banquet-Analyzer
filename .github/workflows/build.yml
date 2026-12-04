@@ -1,0 +1,36 @@
+name: Build Windows EXE
+
+on:
+  release:
+    types: [published]   # Запускать при создании релиза
+  workflow_dispatch:      # Или вручную
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller pandas openpyxl customtkinter
+
+      - name: Build EXE
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --icon="files/dme_15023.ico" --collect-all customtkinter --exclude-module matplotlib --exclude-module scipy --exclude-module seaborn --exclude-module pandas.tests --name "BanquetAnalyzer" FrontWin.py
+
+      - name: Upload EXE to Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/BanquetAnalyzer.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
