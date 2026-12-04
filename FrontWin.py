@@ -100,6 +100,11 @@ class App(ctk.CTk):
         self.btn_process.configure(state="normal")
         self.btn_select.configure(state="normal")
 
+        if result_df is None:
+            self.label_status.configure(text="Не удалось прочитать данные.", text_color="#e74c3c")
+            messagebox.showwarning("Ошибка", "Данные не найдены.")
+            return
+
         if result_df.empty:
             self.label_status.configure(text="Не удалось прочитать данные из файлов.", text_color="#e74c3c")
             messagebox.showwarning("Ошибка", "Данные не найдены или файлы повреждены.")

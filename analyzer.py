@@ -1,10 +1,9 @@
-import pandas
 import pandas as pd
 import re
 from pathlib import Path
 
 
-def get_date_event(df: pandas.DataFrame):
+def get_date_event(df: pd.DataFrame):
     """
     Извлеченгие даты (строка 7, колонка C)
     В pandas индексы начинаются с 0. Строка 7 = индекс 6, Колонка C = индекс 2.
@@ -18,28 +17,34 @@ def get_date_event(df: pandas.DataFrame):
             date_val = row.iloc[col_idx + 1]  # Находим индекс колонки с текстом
             break
 
+    if pd.isna(date_val) or date_val is None:
+        return pd.NaT  # Если дата не найдена
     # Если дата спарсилась как число (эксель иногда так делает), конвертируем
     if isinstance(date_val, (int, float)):
         # Преобразование порядкового номера Excel в дату
         date_val = pd.to_datetime('1899-12-30') + pd.to_timedelta(date_val, unit='D')
     else:
-        date_val = pd.to_datetime(date_val, dayfirst=True)  # dayfirst=True для формата ДД.ММ.ГГГГ
+        try:
+            date_val = pd.to_datetime(date_val, dayfirst=True)  # dayfirst=True для формата ДД.ММ.ГГГГ
+        except:
+            return pd.NaT
 
     return date_val
 
 
-def get_count_guests(df: pandas.DataFrame) -> int:
+def get_count_guests(df: pd.DataFrame) -> int:
     """Изымаем кол-во гостей"""
-    guests = 0
     for idx, row in df.iterrows():
         if "кол-во гостей" in str(row.values).strip().lower():
             col_idx = [i for i, val in enumerate(row) if "кол-во гостей" in str(val).strip().lower()][0]
-            guests = int(row.iloc[col_idx + 1])
-            break
-    return guests
+            raw_val = str(row.iloc[col_idx + 1])
+            match = re.search(r'\d+', raw_val) # Безопасно вытаскиваем только цифры
+            if match:
+                return int(match.group())
+    return 0
 
 
-def get_total_sum_event(df: pandas.DataFrame) -> int:
+def get_total_sum_event(df: pd.DataFrame) -> int:
     """Возвращаем итогувую сумму банкета"""
     final_sum = 0
     for idx, row in df.iterrows():
@@ -53,19 +58,19 @@ def get_total_sum_event(df: pandas.DataFrame) -> int:
     return final_sum
 
 
-def get_all_dishes(df: pandas.DataFrame, b_type: str, date_val: pandas.Timestamp) -> list[dict]:
+def get_all_dishes(df: pd.DataFrame, b_type: str, date_val: pd.Timestamp) -> list[dict]:
     """Возвращаем словарь всех блюд банкета"""
     dishes = []
     for idx, row in df.iterrows():
         # Берем значение из столбца с граммовками
-        unit_cell = str(row[2]).strip().lower().replace('.', '')
+        unit_cell = str(row.iloc[2]).strip().lower().replace('.', '')
 
         # Если в ячейке есть "гр", "шт" или "мл" (и это не пустая строка)
         if any(unit in unit_cell for unit in ['гр', 'шт', 'мл']):
             name = str(row.iloc[0]).strip()  # Название блюда (столбец 0)
             grams = str(row.iloc[1]).strip()  # Грамовка (столбец 1)
             unit_measure = unit_cell  # Единица измерения (столбец 2)
-            qty = row.iloc[3]  # Количество (столбец 3) row.iloc[3]
+            qty = row.iloc[3]  # Количество (столбец 3)
             if b_type == "Корпоратив":
                 qty = row.iloc[3]  # Количество (столбец 3) если корпоратив
             elif b_type == "Банкет":
@@ -123,7 +128,8 @@ def extract_data_from_file(file_path: str):
     }
 
 
-def process_all_files(file_paths: list[str]):
+def process_all_files(file_paths: list[str]) -> dict:
+    """Возвращает словарь с тремя готовыми DataFrames."""
     general_data = []
     all_dishes_data = []
     failed_files = []
@@ -141,18 +147,66 @@ def process_all_files(file_paths: list[str]):
             'Гости': data['Гости'],
             'Сумма': data['Сумма']
         })
-        print(f"{general_data=}")
 
         # 2. Сохраняем блюда
         all_dishes_data.extend(data['Блюда'])
 
-    print(all_dishes_data)
-    # ... дальше код создания pivot_table (Листы 1, 2, 3),  ...
+    if not general_data:
+        return None  # Если ничего не прочиталось
+
+    # --- ЛИСТ 1: ОБЩЕЕ ---
+    df_general = pd.DataFrame(general_data)
+    summary = df_general.groupby('Дата').agg(
+        Банкеты=('Тип', lambda x: (x == 'Банкет').sum()),
+        Корпоративы=('Тип', lambda x: (x == 'Корпоратив').sum()),
+        Гости=('Гости', 'sum'),
+        Сумма=('Сумма', 'sum')
+    ).reset_index()
+
+    # Транспонируем и делаем красивые колонки
+    summary['Дата_стр'] = summary['Дата'].dt.strftime('%d.%m.%Y')
+    summary_pivot = summary.drop(columns=['Дата']).set_index('Дата_стр').T
+    summary_pivot['Всего'] = summary_pivot.sum(axis=1)
+    summary_pivot.index = ['Кол-во банкетов', 'Кол-во корпоративов', 'Кол-во гостей', 'Сумма']
+
+    # --- ЛИСТ 2 и 3: КУХНЯ И БАР ---
+    df_dishes = pd.DataFrame(all_dishes_data)
+
+    # Создаем словарь для результата
+    result_dict = {'general': summary_pivot}
+
+    for dept, key in [('Кухня', 'kitchen'), ('Бар', 'bar')]:
+        dept_df = df_dishes[df_dishes['Отдел'] == dept]
+        if not dept_df.empty:
+            # Группируем по блюду и дате, чтобы суммировать повторяющиеся заказы
+            grouped = dept_df.groupby(['Блюдо', 'Граммовка', 'Дата'])['Количество'].sum().reset_index()
+
+            # Делаем Pivot (строки - блюда, колонки - даты)
+            pivot = grouped.pivot_table(
+                index=['Блюдо', 'Граммовка'],
+                columns='Дата',
+                values='Количество',
+                aggfunc='sum',
+                fill_value=0
+            )
+            pivot.columns = [d.strftime('%d.%m.%Y') for d in pivot.columns]
+            pivot['Всего'] = pivot.sum(axis=1)
+            result_dict[key] = pivot.reset_index()
+        else:
+            result_dict[key] = pd.DataFrame()
+
+    return result_dict
 
 
-def save_report(df: pd.DataFrame, save_path: str):
-    """Сохраняет итоговый DataFrame в Excel."""
-    df.to_excel(save_path, index=False, engine='openpyxl')
+def save_report(report_dict: dict, save_path: str):
+    """Сохраняет три листа в один Excel-файл."""
+    with pd.ExcelWriter(save_path, engine='openpyxl') as writer:
+        if not report_dict.get('general').empty:
+            report_dict['general'].to_excel(writer, sheet_name='Общее')
+        if not report_dict.get('kitchen').empty:
+            report_dict['kitchen'].to_excel(writer, sheet_name='Кухня', index=False)
+        if not report_dict.get('bar').empty:
+            report_dict['bar'].to_excel(writer, sheet_name='Бар', index=False)
 
 
 if __name__ == '__main__':
