@@ -102,7 +102,6 @@ def extract_data_from_file(file_path: str):
         # Читаем файл целиком без заголовков
         df = pd.read_excel(file_path, engine='openpyxl', header=None)
     except Exception as e:
-        print(f"Ошибка чтения {file_path}: {e}")
         return None
 
     # --- 1. ОПРЕДЕЛЯЕМ ТИП (Банкет/Корпоратив) --- # Если нигде в файле нет слова "Новогоднее", значит это банкет
@@ -222,7 +221,7 @@ def save_report(report_dict: dict, save_path: str):
     """Сохраняет три листа в один Excel-файл с автоформатированием."""
     with pd.ExcelWriter(save_path, engine='openpyxl') as writer:
         # 1. Записываем данные
-        if not report_dict.get('general').empty:
+        if report_dict.get('general') is not None and not report_dict['general'].empty:
             report_dict['general'].to_excel(writer, sheet_name='Общее')
         if not report_dict.get('kitchen').empty:
             report_dict['kitchen'].to_excel(writer, sheet_name='Кухня', index=False)
