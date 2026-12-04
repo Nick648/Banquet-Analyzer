@@ -47,3 +47,7 @@
 4. Запустите приложение:
    ```bash
    python FrontWin.py
+5. *Можно собрать .exe файл:
+   ```bash
+   pip install pyinstaller
+   pyinstaller --noconfirm --onefile --windowed --icon="files/dme_15023.ico" --collect-all customtkinter --exclude-module matplotlib --exclude-module scipy --exclude-module seaborn --exclude-module pandas.tests --name "BanquetAnalyzer" FrontWin.py
