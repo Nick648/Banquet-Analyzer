@@ -2,9 +2,38 @@ import customtkinter as ctk
 from tkinter import filedialog, messagebox
 from pathlib import Path
 import threading  # Для работы в фоне
+import json
+import os
 
 # Импортируем нашу логику
 from analyzer import process_all_files, save_report
+
+# 1. Определяем папку для настроек в AppData os.getenv('APPDATA') вернет путь к AppData\Roaming в Windows
+app_data_dir = os.getenv('APPDATA', os.path.expanduser('~'))
+config_dir = Path(app_data_dir) / "BanquetAnalyzer"
+
+# 2. Создаем папку, если ее еще нет
+config_dir.mkdir(parents=True, exist_ok=True)
+
+# 3. Полный путь к файлу конфигурации
+CONFIG_FILE = config_dir / "config.json"
+
+
+def load_config():
+    """Загружает настройки из файла в AppData."""
+    if CONFIG_FILE.exists():
+        try:
+            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except:
+            pass
+    return {"default_folder": ""}
+
+
+def save_config(config):
+    """Сохраняет настройки в файл в AppData."""
+    with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+        json.dump(config, f, ensure_ascii=False, indent=4)
 
 
 class App(ctk.CTk):
@@ -26,6 +55,10 @@ class App(ctk.CTk):
 
         self.btn_select = ctk.CTkButton(self, text="Выбрать файлы…", command=self.select_files)
         self.btn_select.pack(pady=10)
+
+        self.btn_settings = ctk.CTkButton(self, text="⚙️ Настройки", width=100, fg_color="gray",
+                                          command=self.open_settings)
+        self.btn_settings.pack(pady=(0, 10))
 
         self.label_status = ctk.CTkLabel(self, text="Файлы не выбраны", text_color="gray")
         self.label_status.pack(pady=(0, 10))
@@ -49,7 +82,19 @@ class App(ctk.CTk):
         self.btn_save.pack_forget()
 
     def select_files(self):
-        files = filedialog.askopenfilenames(title="Выберите файлы", filetypes=[("Excel", "*.xlsx *.xls")])
+        # Загружаем сохраненный путь
+        config = load_config()
+        default_dir = config.get("default_folder", "")
+
+        # Если папка существует, открываем диалог в ней. Иначе - где попало.
+        initial_dir = default_dir if default_dir and os.path.exists(default_dir) else None
+
+        files = filedialog.askopenfilenames(
+            title="Выберите файлы",
+            filetypes=[("Excel", "*.xlsx *.xls")],
+            initialdir=initial_dir  # <--- Добавили это
+        )
+
         if not files: return
 
         self.selected_files = [f for f in files if Path(f).suffix.lower() in (".xlsx", ".xls")]
@@ -60,6 +105,47 @@ class App(ctk.CTk):
         # Скрываем старые результаты, если они были
         self.btn_save.pack_forget()
         self.report_df = None
+
+    def open_settings(self):
+        # Создаем новое окно поверх главного
+        settings_win = ctk.CTkToplevel(self)
+        settings_win.title("Настройки")
+        settings_win.geometry("600x200")
+        settings_win.attributes("-topmost", True)  # Чтобы окно было поверх всех
+
+        # Загружаем текущие настройки
+        config = load_config()
+
+        # Элементы интерфейса окна настроек
+        lbl = ctk.CTkLabel(settings_win, text="Папка по умолчанию для файлов Excel:", font=ctk.CTkFont(size=14))
+        lbl.pack(pady=(20, 5))
+
+        # Поле ввода для пути
+        entry_path = ctk.CTkEntry(settings_win, width=450)
+        entry_path.insert(0, config.get("default_folder", ""))
+        entry_path.pack(pady=5)
+
+        # Функция выбора папки
+        def browse_folder():
+            folder = filedialog.askdirectory(title="Выберите папку")
+            if folder:
+                entry_path.delete(0, 'end')
+                entry_path.insert(0, folder)
+
+        # Кнопка "Обзор"
+        btn_browse = ctk.CTkButton(settings_win, text="Обзор...", width=100, command=browse_folder)
+        btn_browse.pack(pady=5)
+
+        # Функция сохранения и закрытия
+        def save_and_close():
+            config["default_folder"] = entry_path.get()
+            save_config(config)
+            settings_win.destroy()
+            messagebox.showinfo("Успех", "Настройки сохранены!")
+
+        # Кнопка "Сохранить"
+        btn_save = ctk.CTkButton(settings_win, text="Сохранить", fg_color="green", width=150, command=save_and_close)
+        btn_save.pack(pady=15)
 
     def _render_file_list(self):
         for widget in self.scroll_frame.winfo_children():
