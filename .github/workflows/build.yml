@@ -30,7 +30,7 @@ jobs:
 
       - name: Build EXE
         run: |
-          pyinstaller --noconfirm --onedir --icon="files/dme_15023.ico" --collect-all customtkinter --exclude-module matplotlib --exclude-module scipy --exclude-module seaborn --exclude-module pandas.tests --name "BanquetAnalyzer" FrontWin.py
+          pyinstaller --noconfirm --onefile --icon="files/dme_15023.ico" --collect-all customtkinter --exclude-module matplotlib --exclude-module scipy --exclude-module seaborn --exclude-module pandas.tests --name "BanquetAnalyzer" FrontWin.py
       - name: Upload EXE to Release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
