@@ -1,4 +1,4 @@
-name: Build Windows 32-bit EXE
+name: Build Debug EXE
 
 on:
   release:
@@ -27,20 +27,19 @@ jobs:
           python -m pip install --upgrade pip
           pip install pyinstaller==5.13.2 pandas openpyxl customtkinter Pillow
 
-      - name: Build EXE (Onedir)
+      - name: Build EXE
         run: |
-          # ВАЖНО: мы заменили --onefile на --onedir
-          pyinstaller --noconfirm --onedir --windowed --icon="files/dme_15023.ico" --collect-all customtkinter --exclude-module matplotlib --exclude-module scipy --exclude-module seaborn --exclude-module pandas.tests --name "BanquetAnalyzer" FrontWin.py
+          # Добавлены флаги --console и --debug=all
+          pyinstaller --noconfirm --onedir --console --debug=all --icon="files/dme_15023.ico" --collect-all customtkinter --exclude-module matplotlib --exclude-module scipy --exclude-module seaborn --exclude-module pandas.tests --name "BanquetAnalyzer" FrontWin.py
 
       - name: Zip the folder
         run: |
-          # Упаковываем собранную папку в ZIP-архив
-          Compress-Archive -Path dist\BanquetAnalyzer\* -DestinationPath dist\BanquetAnalyzer_Win7.zip
+          Compress-Archive -Path dist\BanquetAnalyzer\* -DestinationPath dist\BanquetAnalyzer_Debug.zip
 
       - name: Upload ZIP to Release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/BanquetAnalyzer_Win7.zip
+          files: dist/BanquetAnalyzer_Debug.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
