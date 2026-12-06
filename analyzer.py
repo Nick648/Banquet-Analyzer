@@ -1,3 +1,4 @@
+from __future__ import annotations
 import pandas as pd
 import re
 from pathlib import Path

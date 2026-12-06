@@ -1,3 +1,4 @@
+from __future__ import annotations
 import customtkinter as ctk
 from tkinter import filedialog, messagebox
 from pathlib import Path
@@ -24,6 +25,7 @@ def load_config():
     if CONFIG_FILE.exists():
         try:
             with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                print(json.load(f))
                 return json.load(f)
         except:
             pass
