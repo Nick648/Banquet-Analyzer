@@ -27,7 +27,7 @@ def load_config():
             with open(CONFIG_FILE, "r", encoding="utf-8") as f:
                 print(json.load(f))
                 return json.load(f)
-        except:
+        except Exception as _:
             pass
     return {"default_folder": ""}
 
@@ -195,6 +195,7 @@ class App(ctk.CTk):
 
         # Достаем данные и статистику
         self.report_df = result['data']  # Сохраняем только таблицы для дальнейшего экспорта
+        self.report_stats = result['stats']
         stats = result['stats']
 
         # Формируем текст статуса
@@ -227,11 +228,23 @@ class App(ctk.CTk):
     def save_result(self):
         if self.report_df is None: return
 
+        initial_filename = "Отчет_по_банкетам.xlsx"  # Имя по умолчанию
+
+        if hasattr(self, 'report_stats'):
+            min_d = self.report_stats.get('min_date_str', '')
+            max_d = self.report_stats.get('max_date_str', '')
+
+            if min_d and max_d:
+                if min_d == max_d:
+                    initial_filename = f"Отчёт_по_банкетам_{min_d}.xlsx"
+                else:
+                    initial_filename = f"Отчёт_по_банкетам_{min_d}_{max_d}.xlsx"
+
         save_path = filedialog.asksaveasfilename(
             title="Сохранить отчет",
             defaultextension=".xlsx",
             filetypes=[("Excel", "*.xlsx")],
-            initialfile="Отчет_по_банкетам.xlsx"
+            initialfile=initial_filename
         )
 
         if save_path:

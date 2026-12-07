@@ -102,7 +102,7 @@ def extract_data_from_file(file_path: str):
     try:
         # Читаем файл целиком без заголовков
         df = pd.read_excel(file_path, engine='openpyxl', header=None)
-    except Exception as e:
+    except Exception as _:
         return None
 
     # --- 1. ОПРЕДЕЛЯЕМ ТИП (Банкет/Корпоратив) --- # Если нигде в файле нет слова "Новогоднее", значит это банкет
@@ -160,6 +160,13 @@ def process_all_files(file_paths: list[str]):
 
     # --- ЛИСТ 1: ОБЩЕЕ ---
     df_general = pd.DataFrame(general_data)
+
+    min_date = df_general['Дата'].min()
+    max_date = df_general['Дата'].max()
+
+    min_date_str = min_date.strftime('%d_%m_%Y') if pd.notna(min_date) else ""
+    max_date_str = max_date.strftime('%d_%m_%Y') if pd.notna(max_date) else ""
+
     summary = df_general.groupby('Дата').agg(
         Банкеты=('Тип', lambda x: (x == 'Банкет').sum()),
         Корпоративы=('Тип', lambda x: (x == 'Корпоратив').sum()),
@@ -213,7 +220,9 @@ def process_all_files(file_paths: list[str]):
         'stats': {
             'total': total_files,
             'success': total_files - len(failed_files),
-            'failed': [Path(f).name for f in failed_files]  # Сохраняем только имена файлов для красоты
+            'failed': [Path(f).name for f in failed_files],  # Сохраняем только имена файлов для красоты
+            'min_date_str': min_date_str,
+            'max_date_str': max_date_str
         }
     }
 
