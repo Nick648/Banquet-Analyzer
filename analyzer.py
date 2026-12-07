@@ -54,6 +54,8 @@ def get_total_sum_event(df: pd.DataFrame) -> int:
     for idx, row in df.iterrows():
         if "стоимость меню" in str(row.values).strip().lower():
             col_idx = [i for i, val in enumerate(row) if isinstance(val, (int, float)) and float(val) > 0]
+            if not col_idx:
+                continue
             total_sum = row.iloc[col_idx]  # Ячейка с значением суммы
             raw_value = total_sum.iloc[0]  # Достаем само значение
             clean_value = re.sub(r'[^\d.]', '', str(raw_value))  # оставляем только цифры и точки
@@ -233,9 +235,11 @@ def save_report(report_dict: dict, save_path: str):
         # 1. Записываем данные
         if report_dict.get('general') is not None and not report_dict['general'].empty:
             report_dict['general'].to_excel(writer, sheet_name='Общее')
-        if not report_dict.get('kitchen').empty:
+        kitchen_df = report_dict.get('kitchen')
+        if kitchen_df is not None and not kitchen_df.empty:
             report_dict['kitchen'].to_excel(writer, sheet_name='Кухня', index=False)
-        if not report_dict.get('bar').empty:
+        bar_df = report_dict.get('bar')
+        if bar_df is not None and not bar_df.empty:
             report_dict['bar'].to_excel(writer, sheet_name='Бар', index=False)
 
         workbook = writer.book

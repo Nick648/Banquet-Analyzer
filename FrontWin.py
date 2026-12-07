@@ -25,7 +25,6 @@ def load_config():
     if CONFIG_FILE.exists():
         try:
             with open(CONFIG_FILE, "r", encoding="utf-8") as f:
-                print(json.load(f))
                 return json.load(f)
         except Exception as _:
             pass
@@ -166,7 +165,7 @@ class App(ctk.CTk):
         self.progressbar.start()  # Включаем анимацию загрузки
 
         # Запускаем обработку в отдельном потоке, чтобы окно не зависло
-        thread = threading.Thread(target=self._run_logic)
+        thread = threading.Thread(target=self._run_logic, daemon=True)
         thread.start()
 
     def _run_logic(self):
