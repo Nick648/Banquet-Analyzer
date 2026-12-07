@@ -50,18 +50,26 @@ def get_count_guests(df: pd.DataFrame) -> int:
 
 def get_total_sum_event(df: pd.DataFrame) -> int:
     """Возвращаем итогувую сумму банкета"""
-    final_sum = 0
     for idx, row in df.iterrows():
         if "стоимость меню" in str(row.values).strip().lower():
-            col_idx = [i for i, val in enumerate(row) if isinstance(val, (int, float)) and float(val) > 0]
-            if not col_idx:
-                continue
-            total_sum = row.iloc[col_idx]  # Ячейка с значением суммы
-            raw_value = total_sum.iloc[0]  # Достаем само значение
-            clean_value = re.sub(r'[^\d.]', '', str(raw_value))  # оставляем только цифры и точки
-            final_sum = int(float(clean_value))
-            break
-    return final_sum
+            numbers = []
+            for cell in row.values:
+                if pd.isna(cell):
+                    continue
+                cell_str = str(cell)
+                clean_str = re.sub(r'[^\d.,]', '', cell_str).replace(',', '.')
+                matches = re.findall(r'\d+\.?\d*', clean_str)
+                for match in matches:
+                    try:
+                        num = float(match)
+                        if num > 100:
+                            numbers.append(int(num))
+                    except ValueError:
+                        pass
+            if numbers:
+                return max(numbers)
+
+    return 0
 
 
 def get_all_dishes(df: pd.DataFrame, b_type: str, date_val: pd.Timestamp) -> list[dict]:
